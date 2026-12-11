@@ -14,45 +14,29 @@ jobs:
   test:
     name: Run tests
     runs-on: ubuntu-latest
- 
+
     steps:
       - name: Checkout
         uses: actions/checkout@v6
- 
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
           cache: maven
- 
+
       # Los tests de GUI necesitan una pantalla virtual.
       - name: Install xvfb
         run: sudo apt-get update && sudo apt-get install -y xvfb
- 
+
       - name: Run tests
         run: xvfb-run -a mvn -B test
- 
+
   docker:
-    name: Build Docker image
+    name: Build and scan Docker images
     # Solo se ejecuta si el job de pruebas termina correctamente.
     needs: test
-    runs-on: ubuntu-latest
- 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
- 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
- 
-      # Solo construye la imagen (target por defecto: vnc); no la publica.
-      - name: Build image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile
-          push: false
-          tags: threeinarow:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+    uses: ./.github/workflows/docker-security.yml
+    permissions:
+      contents: read
