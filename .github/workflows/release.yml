@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  # Se ejecuta cuando el workflow de CI termina en main
+  workflow_run:
+    workflows: ["CI/CD Pipeline"]          # CAMBIAR: el "name:" exacto de tu workflow de CI
+    types: [completed]
+    branches: [main]
+  # Ejecución manual, con opción de simulacro
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simular sin crear tag ni release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Solo si el CI ha pasado tras un push, o si se lanza a mano
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configurar Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"   # CAMBIAR: la misma versión que usa tu CI
+          cache: maven
+
+      - name: Configurar Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Simulacro
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: mvn -B release:prepare -DdryRun=true
+
+      - name: Versionar y crear el tag
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        run: mvn -B release:prepare
+
+      - name: Publicar GitHub Release
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(grep '^scm.tag=' release.properties | cut -d= -f2)
+          git checkout "$TAG"
+          mvn -B clean package -DskipTests
+          gh release create "$TAG" target/*.jar \
+            --title "$TAG" \
+            --generate-notes \
+            --verify-tag

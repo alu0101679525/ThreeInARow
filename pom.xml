@@ -38,6 +38,12 @@
         <main.class>RowGameApp</main.class>
     </properties>
 
+    <scm>
+        <connection>scm:git:https://github.com/alu0101679525/ThreeInARow.git</connection>
+        <developerConnection>scm:git:https://github.com/alu0101679525/ThreeInARow.git</developerConnection>
+        <tag>HEAD</tag>
+    </scm>
+
     <dependencies>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -49,6 +55,15 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-release-plugin</artifactId>
+                <version>3.3.1</version>
+                <configuration>
+                    <tagNameFormat>v@{project.version}</tagNameFormat>
+                    <preparationGoals>clean verify</preparationGoals>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
