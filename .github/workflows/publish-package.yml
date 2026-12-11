@@ -36,4 +36,6 @@ jobs:
       - name: Deploy artifact to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: xvfb-run -a mvn -B deploy
+        run: >
+          xvfb-run -a mvn -B deploy
+          -DaltDeploymentRepository=github::https://maven.pkg.github.com/${{ github.repository }}
