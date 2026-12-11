@@ -1,0 +1,92 @@
+name: Docker Build and Security Scan
+
+# Workflow reutilizable: construye cada imagen del proyecto y la analiza con Trivy
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Trivy (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # Todas las imágenes se analizan aunque una falle
+      matrix:
+        # vnc y x11: targets del Dockerfile raíz; maven: src/main/docker (-Pdocker)
+        image: [ vnc, x11, maven ]
+    env:
+      IMAGE_REF: ${{ matrix.image == 'maven' && 'threeinarow:latest' || format('threeinarow:{0}', github.sha) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        if: matrix.image != 'maven'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image (Dockerfile)
+        if: matrix.image != 'maven'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: ${{ matrix.image }}
+          push: false
+          load: true # Necesario para que Trivy encuentre la imagen
+          tags: ${{ env.IMAGE_REF }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Set up JDK 17
+        if: matrix.image == 'maven'
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      # Las pruebas y el análisis estático ya se ejecutan en otros jobs
+      - name: Build image (Maven)
+        if: matrix.image == 'maven'
+        run: >
+          mvn -B package -Pdocker -DskipTests
+          -Dcheckstyle.skip -Dpmd.skip -Dcpd.skip -Dspotbugs.skip
+
+      # Informe completo: nunca falla por las vulnerabilidades encontradas
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_REF }}
+          scanners: vuln
+          format: json
+          output: trivy-${{ matrix.image }}.json
+
+      - name: Generate readable report
+        run: >
+          trivy convert --format table
+          --output "trivy-${{ matrix.image }}.txt"
+          "trivy-${{ matrix.image }}.json"
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report-${{ matrix.image }}
+          path: trivy-${{ matrix.image }}.*
+          if-no-files-found: warn
+          retention-days: 30
+
+      # Control de seguridad: falla solo ante CRITICAL que ya tengan parche
+      - name: Security gate
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_REF }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
