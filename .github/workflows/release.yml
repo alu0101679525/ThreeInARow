@@ -1,11 +1,7 @@
 name: Release
 
 on:
-  # Se ejecuta cuando el workflow de CI termina en main
-  workflow_run:
-    workflows: ["CI/CD Pipeline"]          # CAMBIAR: el "name:" exacto de tu workflow de CI
-    types: [completed]
-    branches: [main]
+  workflow_call:
   # Ejecución manual, con opción de simulacro
   workflow_dispatch:
     inputs:
@@ -23,25 +19,20 @@ concurrency:
 
 jobs:
   release:
-    # Solo si el CI ha pasado tras un push, o si se lanza a mano
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
-          ref: main
+          ref: master
           fetch-depth: 0
 
       - name: Configurar Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"   # CAMBIAR: la misma versión que usa tu CI
+          java-version: "17"
           cache: maven
 
       - name: Configurar Git
@@ -49,13 +40,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Install xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
       - name: Simulacro
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
-        run: mvn -B release:prepare -DdryRun=true
+        run: xvfb-run -a mvn -B release:prepare -DdryRun=true
 
       - name: Versionar y crear el tag
         if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
-        run: mvn -B release:prepare
+        run: xvfb-run -a mvn -B release:prepare
 
       - name: Publicar GitHub Release
         if: github.event_name != 'workflow_dispatch' || !inputs.dry_run

@@ -1,9 +1,7 @@
 name: Deploy Javadoc
 
 on:
-  push:
-    branches:
-      - master 
+  workflow_call:
   workflow_dispatch: # Permite ejecutarlo manualmente desde la pestaña Actions
 
 permissions:
