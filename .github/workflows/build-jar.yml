@@ -1,9 +1,11 @@
 name: Build JAR
 
 on:
-  push:
-    branches: [ "main", "master" ]
+  workflow_call:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   package:
